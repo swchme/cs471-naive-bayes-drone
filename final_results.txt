@@ -1,0 +1,222 @@
+VisDrone2019-DET-val: 17316 crops from 546 images (person 2619, car 10565, other 4132). 5-fold cross-validation split by image; threshold 0.7.
+
+==============================================================================
+E1  Headline results: Gaussian NB (checkpoint features) vs baselines
+==============================================================================
+
+NATURAL class mix (17316 test crops, pooled over folds)
+  NB coverage at 0.7:  54.5% answered,  45.5% 'unable to identify'
+  NB accuracy when it answers (selective):  76.5%
+  NB overall accuracy ('unable' = wrong):   41.7%
+  NB forced accuracy (never refuses):       66.5%   fold mean 66.5% +/- 2.9
+  tall-and-narrow rule (cutoff 0.75)      66.8%   McNemar vs NB forced: NB-only right 1397, baseline-only right 1437, chi2 0.5, p 0.46
+  rule with cutoff tuned on training      67.5%   McNemar vs NB forced: NB-only right 1445, baseline-only right 1615, chi2 9.3, p 0.0022
+  always guess the most common class      61.0%   McNemar vs NB forced: NB-only right 2899, baseline-only right 1942, chi2 188.8, p 5.8e-43
+  tuned cutoffs per fold: [0.65, 0.65, 0.65, 0.65, 0.65]
+  NB forced
+    class   precision   recall      F1  support
+    person      47.7%    89.0%   62.1%     2619
+    car         77.3%    81.6%   79.4%    10565
+    other       44.6%    13.8%   21.0%     4132
+    macro F1  54.2%
+  NB at threshold 0.7 (refusal = miss for recall)
+    class   precision   recall      F1  support
+    person      61.7%    68.0%   64.7%     2619
+    car         83.7%    51.1%   63.5%    10565
+    other       38.3%     0.9%    1.7%     4132
+    macro F1  43.3%
+  tall-and-narrow rule
+    class   precision   recall      F1  support
+    person      51.8%    78.3%   62.3%     2619
+    car         71.2%    90.0%   79.5%    10565
+    other        0.0%     0.0%    0.0%     4132
+    macro F1  47.3%
+  NB at 0.7   (rows = truth, columns = prediction)
+               person      car    other   unable
+    person       1780       57        6      776
+    car           500     5401       52     4612
+    other         607      992       36     2497
+  rule   (rows = truth, columns = prediction)
+               person      car    other
+    person       2050      569        0
+    car          1053     9512        0
+    other         855     3277        0
+
+BALANCED class mix (7857 test crops, pooled over folds)
+  NB coverage at 0.7:  56.9% answered,  43.1% 'unable to identify'
+  NB accuracy when it answers (selective):  72.0%
+  NB overall accuracy ('unable' = wrong):   41.0%
+  NB forced accuracy (never refuses):       61.0%   fold mean 61.1% +/- 1.9
+  tall-and-narrow rule (cutoff 0.75)      56.0%   McNemar vs NB forced: NB-only right 1579, baseline-only right 1186, chi2 55.6, p 9e-14
+  rule with cutoff tuned on training      57.1%   McNemar vs NB forced: NB-only right 1357, baseline-only right 1049, chi2 39.2, p 3.9e-10
+  always guess the most common class      33.3%   McNemar vs NB forced: NB-only right 2374, baseline-only right 199, chi2 1836.9, p 0
+  tuned cutoffs per fold: [0.9, 0.85, 0.85, 0.85, 0.85]
+  NB forced
+    class   precision   recall      F1  support
+    person      62.8%    92.4%   74.8%     2619
+    car         65.9%    49.3%   56.4%     2619
+    other       52.9%    41.3%   46.4%     2619
+    macro F1  59.2%
+  NB at threshold 0.7 (refusal = miss for recall)
+    class   precision   recall      F1  support
+    person      71.4%    84.0%   77.2%     2619
+    car         73.9%    30.3%   43.0%     2619
+    other       71.7%     8.7%   15.5%     2619
+    macro F1  45.2%
+  tall-and-narrow rule
+    class   precision   recall      F1  support
+    person      72.1%    78.3%   75.1%     2619
+    car         46.9%    89.8%   61.6%     2619
+    other        0.0%     0.0%    0.0%     2619
+    macro F1  45.6%
+  NB at 0.7   (rows = truth, columns = prediction)
+               person      car    other   unable
+    person       2200       23       20      376
+    car           233      793       70     1523
+    other         647      257      228     1487
+  rule   (rows = truth, columns = prediction)
+               person      car    other
+    person       2050      569        0
+    car           268     2351        0
+    other         526     2093        0
+
+==============================================================================
+E2  Continuous features: Gaussian vs discretized Naive Bayes
+==============================================================================
+Same 6 checkpoint features. Discretized = equal-frequency bins learned on
+each training fold, Laplace smoothing (alpha = 1).
+
+  model                      forced acc  macro F1  coverage  sel. acc     ECE
+  Gaussian                        66.5%     54.2%     54.5%     76.5%   0.060
+  discretized, 2 bins             67.7%     56.5%     48.1%     80.3%   0.027
+  discretized, 3 bins             68.9%     60.5%     63.1%     78.9%   0.062
+  discretized, 5 bins             69.8%     62.1%     67.1%     79.3%   0.076
+  discretized, 10 bins            70.3%     62.7%     67.8%     79.5%   0.077
+  discretized, 20 bins            70.7%     63.2%     67.8%     80.0%   0.075
+  discretized, 40 bins            70.7%     63.3%     68.1%     79.9%   0.076
+
+  Balanced mix, forced accuracy: Gaussian  61.0%, discretized 10 bins  66.1%
+  McNemar, discretized (10 bins) vs Gaussian: discretized-only right 1636, Gaussian-only right 987, chi2 160.1, p 1.1e-36
+  McNemar, discretized (10 bins) vs rule: discretized-only right 2063, rule-only right 1454, chi2 105.1, p 1.2e-24
+  McNemar, discretized (10 bins) vs tuned_rule: discretized-only right 1975, tuned_rule-only right 1496, chi2 65.8, p 4.9e-16
+  Discretized (10 bins), forced
+    class   precision   recall      F1  support
+    person      61.7%    73.9%   67.2%     2619
+    car         78.7%    83.4%   81.0%    10565
+    other       47.7%    34.4%   40.0%     4132
+    macro F1  62.7%
+  Discretized (10 bins) at threshold 0.7
+    class   precision   recall      F1  support
+    person      69.1%    57.0%   62.4%     2619
+    car         84.8%    68.2%   75.6%    10565
+    other       58.2%    15.2%   24.1%     4132
+    macro F1  54.1%
+
+==============================================================================
+E3/E4  Over-confidence (calibration) and feature ablation (Gaussian NB)
+==============================================================================
+ECE = expected calibration error (0 = confidence matches accuracy).
+'conf>=.99' = share of crops where the model claims at least 99% certainty.
+
+  features                        forced    bal.     mF1   cover  sel.acc    ECE conf>=.99
+  checkpoint (all 6)               66.5%   61.0%   54.2%   54.5%    76.5%  0.060      4.0%
+  drop aspect                      64.3%   54.4%   44.2%   36.5%    82.4%  0.041      2.6%
+  drop blue + aspect               65.1%   54.1%   44.0%   36.2%    82.4%  0.055      2.5%
+  drop blue + aspect, log size     66.8%   62.0%   50.8%   42.9%    81.2%  0.043      1.5%
+  shape only                       62.2%   59.2%   47.5%   53.4%    74.5%  0.084      3.0%
+  color only (RGB)                 60.6%   44.3%   31.6%   40.3%    72.2%  0.060      0.6%
+  HSV color + shape                62.4%   60.2%   51.4%   67.5%    70.2%  0.156      8.5%
+
+  Reliability (checkpoint features): confidence bin -> actual accuracy
+    0.3-0.4:   504 crops, says  37.7%, right  39.7%
+    0.4-0.5:  1943 crops, says  45.5%, right  49.8%
+    0.5-0.6:  2766 crops, says  54.9%, right  55.0%
+    0.6-0.7:  2672 crops, says  65.1%, right  60.4%
+    0.7-0.8:  3546 crops, says  75.3%, right  66.4%
+    0.8-0.9:  2590 crops, says  84.7%, right  77.8%
+    0.9-1.0:  3295 crops, says  96.0%, right  86.4%
+  Reliability (improved features: red, green, log width, log height)
+    0.3-0.4:  1198 crops, says  37.8%, right  38.3%
+    0.4-0.5:  3820 crops, says  44.9%, right  52.9%
+    0.5-0.6:  2581 crops, says  54.7%, right  59.9%
+    0.6-0.7:  2282 crops, says  65.0%, right  66.0%
+    0.7-0.8:  2470 crops, says  75.1%, right  74.9%
+    0.8-0.9:  2492 crops, says  85.1%, right  84.2%
+    0.9-1.0:  2473 crops, says  95.0%, right  84.6%
+
+  McNemar, improved vs checkpoint features (forced): improved-only right 1517, checkpoint-only right 1470, chi2 0.7, p 0.4
+  Improved features, forced
+    class   precision   recall      F1  support
+    person      63.5%    45.3%   52.9%     2619
+    car         68.7%    93.2%   79.1%    10565
+    other       48.1%    12.9%   20.3%     4132
+    macro F1  50.8%
+
+==============================================================================
+E5  Threshold chosen on TRAINING data only (nested cross-validation)
+==============================================================================
+For each target 'accuracy when answered', the inner CV on the 4 training
+folds picks the smallest threshold reaching it; the held-out fold then
+shows whether the promise holds on images the agent never saw.
+
+  checkpoint (all 6)
+    target  75.0%: thresholds [0.71, 0.635, 0.655, 0.65, 0.64] -> held-out accuracy when answered 75.0% +/- 4.1, coverage 61.4% +/- 5.6
+    target  80.0%: thresholds [0.805, 0.76, 0.76, 0.755, 0.75] -> held-out accuracy when answered 80.2% +/- 3.6, coverage 41.9% +/- 2.9
+    target  85.0%: thresholds [0.89, 0.855, 0.85, 0.85, 0.84] -> held-out accuracy when answered 84.7% +/- 2.9, coverage 24.8% +/- 1.9
+    target  90.0%: thresholds [0.9999, 0.9999, 0.9999, 0.9999, 0.9999] -> held-out accuracy when answered 74.4% +/- 11.8, coverage 0.7% +/- 0.6
+  improved
+    target  75.0%: thresholds [0.535, 0.535, 0.525, 0.51, 0.52] -> held-out accuracy when answered 74.9% +/- 2.9, coverage 66.6% +/- 2.5
+    target  80.0%: thresholds [0.675, 0.675, 0.665, 0.64, 0.655] -> held-out accuracy when answered 80.0% +/- 2.2, coverage 48.0% +/- 1.5
+    target  85.0%: thresholds [0.9999, 0.82, 0.88, 0.8, 0.825] -> held-out accuracy when answered 87.4% +/- 7.3, coverage 19.1% +/- 11.4
+    target  90.0%: thresholds [0.9999, 0.9999, 0.9999, 0.9999, 0.9999] -> held-out accuracy when answered 75.3% +/- 31.4, coverage 0.2% +/- 0.1
+  discretized (10 bins)
+    target  75.0%: thresholds [0.6, 0.555, 0.59, 0.59, 0.575] -> held-out accuracy when answered 74.9% +/- 3.2, coverage 84.0% +/- 2.1
+    target  80.0%: thresholds [0.725, 0.685, 0.71, 0.715, 0.71] -> held-out accuracy when answered 79.8% +/- 3.2, coverage 66.4% +/- 1.7
+    target  85.0%: thresholds [0.835, 0.815, 0.84, 0.83, 0.835] -> held-out accuracy when answered 85.0% +/- 3.1, coverage 46.5% +/- 2.2
+    target  90.0%: thresholds [0.945, 0.935, 0.935, 0.93, 0.935] -> held-out accuracy when answered 90.0% +/- 2.7, coverage 23.7% +/- 1.1
+
+==============================================================================
+E6  Failure analysis (checkpoint features, natural mix, forced)
+==============================================================================
+  by VisDrone category:
+    car               9195 crops  accuracy  82.8%  refused  42.6% (class car, usually called car)
+    motor             1855 crops  accuracy  15.5%  refused  66.1% (class other, usually called car)
+    pedestrian        1441 crops  accuracy  92.0%  refused  15.5% (class person, usually called person)
+    van               1370 crops  accuracy  73.9%  refused  50.4% (class car, usually called car)
+    people            1178 crops  accuracy  85.3%  refused  46.9% (class person, usually called person)
+    tricycle           655 crops  accuracy  13.3%  refused  56.3% (class other, usually called car)
+    truck              552 crops  accuracy   6.2%  refused  40.8% (class other, usually called car)
+    bicycle            514 crops  accuracy  20.4%  refused  73.0% (class other, usually called car)
+    awning-tricycle    358 crops  accuracy  11.5%  refused  55.0% (class other, usually called car)
+    bus                172 crops  accuracy   5.8%  refused  51.7% (class other, usually called car)
+    others              26 crops  accuracy  19.2%  refused  57.7% (class other, usually called car)
+  by box size (shorter side):
+    20-29 px          7899 crops  accuracy  61.5%  refused  49.6%
+    30-49 px          5911 crops  accuracy  63.9%  refused  55.6%
+    50+ px            3506 crops  accuracy  82.3%  refused  19.5%
+  by occlusion:
+    none              8094 crops  accuracy  68.9%  refused  46.2%
+    partial           7960 crops  accuracy  64.8%  refused  45.4%
+    heavy             1262 crops  accuracy  62.8%  refused  41.8%
+  5794 forced errors; 282 of them made with >= 95% confidence (the threshold cannot catch those).
+  Most confident mistakes:
+    truck            called car     P=1.0000  524x163 in 0000103_02964_d_0000030.jpg
+    truck            called car     P=1.0000  580x547 in 0000103_03349_d_0000031.jpg
+    car              called person  P=1.0000  27x58 in 0000129_02411_d_0000138.jpg
+    pedestrian       called car     P=1.0000  157x34 in 0000295_01800_d_0000030.jpg
+    tricycle         called person  P=1.0000  28x36 in 0000117_01731_d_0000089.jpg
+    car              called person  P=1.0000  27x48 in 0000129_02411_d_0000138.jpg
+    motor            called person  P=1.0000  33x29 in 0000117_02708_d_0000090.jpg
+    pedestrian       called car     P=0.9998  82x236 in 0000103_02964_d_0000030.jpg
+
+==============================================================================
+E7  Speed
+==============================================================================
+  14.0 microseconds per classification in pure Python (about 71,355 boxes per second on one CPU core).
+
+Saved final_results.json
+Saved fig_gaussian_fit.png
+Saved fig_calibration.png
+Saved fig_risk_coverage.png
+Saved fig_ablation.png
+Saved fig_failures.png

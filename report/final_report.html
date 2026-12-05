@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Naive Bayes Drone Object Classifier: Final Report</title>
+<style>
+  @page { size: Letter; margin: 0.6in 0.7in 0.65in 0.7in; }
+  :root { --ink:#111; --ink2:#444; --rule:#bbb; --shade:#f2f2f0; }
+  html { background:#fff; }
+  body { font-family: "Cambria", "Georgia", "Times New Roman", serif; font-size: 10.1pt;
+         line-height: 1.32; color: var(--ink); background:#fff; margin: 0; }
+  h1 { font-size: 15.5pt; margin: 0 0 2pt; text-align:center; }
+  .byline { text-align:center; color: var(--ink2); font-size: 9.6pt; margin-bottom: 6pt; }
+  h2 { font-size: 11.4pt; margin: 9pt 0 3pt; border-bottom: 0.6pt solid var(--rule); padding-bottom: 1pt; }
+  h3 { font-size: 10.2pt; margin: 6pt 0 2pt; }
+  p { margin: 0 0 5pt; text-align: justify; }
+  ul, ol { margin: 0 0 5pt 0; padding-left: 16pt; }
+  li { margin-bottom: 1.5pt; }
+  .abstract { background: var(--shade); padding: 5pt 8pt; margin-bottom: 6pt; font-size: 9.7pt; }
+  table { border-collapse: collapse; margin: 3pt auto 3pt; font-size: 8.9pt; }
+  th, td { padding: 1.6pt 6pt; text-align: right; border-bottom: 0.4pt solid #ddd; }
+  th { border-bottom: 0.8pt solid #666; border-top: 0.8pt solid #666; font-weight: bold; }
+  td:first-child, th:first-child { text-align: left; }
+  tr.best td { font-weight: bold; }
+  .cap { font-size: 8.7pt; color: var(--ink2); text-align: center; margin: 1pt 0 6pt; }
+  .cap b { color: var(--ink); }
+  figure { margin: 3pt 0 4pt; text-align: center; break-inside: avoid; }
+  figure img { max-width: 100%; }
+  .row { display: flex; gap: 8pt; align-items: flex-start; }
+  .row figure { flex: 1; }
+  .eq { text-align: center; margin: 3pt 0 4pt; font-style: italic; }
+  code { font-family: Consolas, monospace; font-size: 8.8pt; }
+  .tbl { break-inside: avoid; }
+  .refs { font-size: 8.6pt; }
+  .refs li { margin-bottom: 1pt; }
+  .small { font-size: 8.8pt; }
+</style>
+</head>
+<body>
+
+<h1>Naive Bayes Drone Object Classifier</h1>
+<div class="byline">Sweta Chandra Mohan &middot; CS471 Artificial Intelligence, Final Project &middot; December 2026<br>
+Repository: <code>github.com/swchme/cs471-naive-bayes-drone</code>, tag <code>final</code></div>
+
+<div class="abstract"><b>Abstract.</b> A drone's detector draws boxes around objects but our team's drone only
+recognizes people reliably. I built a from-scratch Naive Bayes agent that labels each box <i>person</i>,
+<i>car</i> or <i>other</i> and answers <i>"unable to identify"</i> when its top posterior is below a
+confidence threshold. On 17,316 real drone crops from VisDrone2019, evaluated with 5-fold cross-validation
+split by image, the checkpoint Gaussian model ties the "tall and narrow means person" rule when forced to
+answer (66.5% vs 66.8%) but reaches 76.5% accuracy on the 54.5% of crops it chooses to answer. Replacing
+Gaussian likelihoods with discretized (binned) likelihoods is significantly better than every baseline
+(70.3% forced, macro-F1 62.7% vs 47.3% for the rule, McNemar <i>p</i> &lt; 10<sup>-15</sup>). A threshold
+chosen on training data only delivers the promised accuracy on unseen images (e.g. 80% target &rarr; 79.8% held-out). The main limitations are
+over-confidence caused by the independence assumption and a heterogeneous "other" class.</div>
+
+<h2>1. Operational problem and objectives</h2>
+<p>A drone tasked with keeping a target in view must know <i>what</i> it is looking at. The team drone's
+YOLO detector finds people well, but it does not tell a car from a truck from a motorbike. A wrong label can make
+the drone track the wrong object, while a refusal lets an operator decide. The agent therefore has three jobs: (1) classify each detected box as
+person / car / other from cheap features, (2) report "unable to identify" when the evidence is weak rather than
+guessing, and (3) run in real time. The objectives from the approved design were: beat a simple rule on
+held-out data, show that accuracy improves with more training data, and show how accuracy and the refusal rate
+trade off as the confidence threshold changes. In the instructor's feedback I was asked to specify how continuous features are handled,
+how "unable to identify" enters the metrics, and to use a larger dataset than the 30 hand-made examples.
+Integration with the drone was not required and is left for the capstone.</p>
+
+<h2>2. Algorithm and implementation</h2>
+<p><b>Environment model.</b> Each observation is one bounding box with six features: the red, green and blue
+<i>shares</i> of the crop's color (they sum to 1), box width and height in pixels, and aspect ratio
+<i>w</i>/<i>h</i>. The agent's output is one of four labels: person, car, other or unable.</p>
+<p><b>Naive Bayes.</b> By Bayes' rule with the naive assumption that features are independent given the class,</p>
+<div class="eq">P(c | x) &prop; P(c) &prod;<sub>j=1..6</sub> P(x<sub>j</sub> | c),
+&nbsp;&nbsp;&nbsp; label = argmax<sub>c</sub> P(c | x) if max<sub>c</sub> P(c | x) &ge; &tau;, else "unable to identify" (&tau; = 0.70).</div>
+<p><b>Continuous features (two ways).</b> (a) <i>Gaussian NB</i> (the checkpoint model): training stores
+each class prior and, per class and feature, the mean &mu; and variance &sigma;&sup2; (plus a small floor
+10<sup>-3</sup>|&mu;| so a variance can never be 0). The likelihood is the normal density N(x; &mu;, &sigma;&sup2;).
+(b) <i>Discretized NB</i>: each feature is cut into <i>B</i> = 10 equal-frequency bins whose edges are
+learned from the training fold only. Then P(bin <i>b</i> | <i>c</i>) = (n<sub>c,b</sub> + 1) / (n<sub>c</sub> + <i>B</i>), using
+Laplace smoothing so that an unseen bin never gives zero probability. Binning makes no bell-curve assumption, so it can represent
+skewed or multi-peaked distributions, at the cost of discarding detail inside a bin.</p>
+<p><b>Numerics.</b> Both models add log-probabilities instead of multiplying probabilities, and normalize with the
+log-sum-exp trick (subtract the largest score before exponentiating). This avoids underflow and makes the
+posteriors sum to 1. Everything is written from scratch in standard-library Python (no scikit-learn, no numpy).
+The core code is <code>GaussianNaiveBayes</code> in <code>final-project.py</code> and
+<code>DiscreteNaiveBayes</code> in <code>final_experiments.py</code>.</p>
+<p><b>Data pipeline.</b> <code>visdrone_features.py</code> reads the VisDrone2019-DET validation
+annotations (548 images, 1360&times;765 to 2000&times;1500 px) and crops every box. It maps pedestrian/people &rarr; person,
+car/van &rarr; car and the other eight categories &rarr; other, and writes one CSV row per crop. Boxes with a side
+under 20 px are skipped because their color is mostly background. This leaves 17,316 crops from 546 images: 15% person,
+61% car, 24% other. <i>Deviation from the design:</i> the design listed the detector's confidence score as a
+feature, but VisDrone ground truth contains no detector scores (its "score" field only flags ignored regions), so it
+was dropped.</p>
+
+<h2>3. Experimental design and baselines</h2>
+<ul>
+<li><b>Splitting.</b> 5-fold cross-validation <i>split by image</i>: all crops from one photo are in the same fold, so the
+model is never tested on a photo it trained on. A unit test checks this. Every crop is tested exactly once.</li>
+<li><b>Class mix.</b> Results are reported on the natural mix (61% cars) and on a balanced mix (each fold downsampled
+to equal class counts), so that a model cannot score well just by favoring cars.</li>
+<li><b>Metrics, with "unable" handled explicitly.</b> <i>Coverage</i> = share of crops answered.
+<i>Selective accuracy</i> = accuracy on answered crops. <i>Overall accuracy</i> counts "unable" as wrong.
+<i>Forced accuracy</i> always takes the top class and is used to compare with baselines that never refuse.
+Per-class precision, recall and F1, macro-F1, and confusion matrices are also reported; in recall, a refusal counts as a miss.
+<i>Calibration</i> is measured by the expected calibration error,
+ECE = &Sigma;<sub>bins</sub> (n<sub>b</sub>/N)|acc<sub>b</sub> &minus; conf<sub>b</sub>| over 10 bins of top posterior.</li>
+<li><b>Significance.</b> McNemar's test on the same crops: &chi;&sup2; = (|b&minus;c|&minus;1)&sup2;/(b+c), where b and c count the
+crops that only one of the two models gets right.</li>
+<li><b>Baselines.</b> (1) The design's rule "tall and narrow means person" (aspect &lt; 0.75 &rarr; person, else car).
+(2) The same rule with its cutoff <i>tuned on each training fold</i>, a fairer opponent (it chose 0.65 in the natural mix).
+(3) Always predicting the majority class.</li>
+<li><b>Threshold selection without test leakage.</b> For a target accuracy-when-answered, an inner 4-fold CV on the
+training images picks the smallest threshold that meets the target. The held-out fold is used only to check whether that promise holds.</li>
+</ul>
+
+<h2>4. Quantitative results</h2>
+<div class="tbl">
+<table>
+<tr><th>Model (natural mix, 17,316 test crops)</th><th>Forced acc.</th><th>Macro-F1</th><th>Coverage @0.70</th><th>Sel. acc. @0.70</th><th>ECE</th><th>Balanced forced acc.</th></tr>
+<tr><td>Always "car" (majority)</td><td>61.0%</td><td>25.3%</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>33.3%</td></tr>
+<tr><td>Tall-and-narrow rule (0.75)</td><td>66.8%</td><td>47.3%</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>56.0%</td></tr>
+<tr><td>Rule, cutoff tuned on training</td><td>67.5%</td><td>47.6%</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>57.1%</td></tr>
+<tr><td>Gaussian NB, checkpoint features</td><td>66.5% &plusmn; 2.9</td><td>54.2%</td><td>54.5%</td><td>76.5%</td><td>0.060</td><td>61.0%</td></tr>
+<tr><td>Gaussian NB, red, green, log <i>w</i>, log <i>h</i></td><td>66.8% &plusmn; 2.7</td><td>50.8%</td><td>42.9%</td><td>81.2%</td><td>0.043</td><td>62.0%</td></tr>
+<tr class="best"><td>Discretized NB, 10 bins</td><td>70.3%</td><td>62.7%</td><td>67.8%</td><td>79.5%</td><td>0.077</td><td>66.1%</td></tr>
+</table>
+<div class="cap"><b>Table 1.</b> 5-fold CV split by image (&plusmn; = SD over folds). McNemar, forced: Gaussian vs rule
+<i>p</i> = 0.46 (tie); Gaussian vs tuned rule <i>p</i> = 0.002 (rule better); balanced Gaussian vs rule <i>p</i> = 10<sup>-13</sup>
+(NB better); discretized vs Gaussian, rule and tuned rule all <i>p</i> &lt; 10<sup>-15</sup> (discretized better).</div>
+</div>
+
+<div class="row">
+<div class="tbl" style="flex:1.15">
+<table>
+<tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Rule F1</th><th>Disc. F1</th></tr>
+<tr><td>person (2,619)</td><td>47.7%</td><td>89.0%</td><td>62.1%</td><td>62.3%</td><td>67.2%</td></tr>
+<tr><td>car (10,565)</td><td>77.3%</td><td>81.6%</td><td>79.4%</td><td>79.5%</td><td>81.0%</td></tr>
+<tr><td>other (4,132)</td><td>44.6%</td><td>13.8%</td><td>21.0%</td><td>0.0%</td><td>40.0%</td></tr>
+</table>
+<div class="cap"><b>Table 2.</b> Per class, forced, natural mix. Precision/recall/F1 are for the Gaussian NB,
+compared with the F1 of the rule and of the discretized NB.</div>
+</div>
+<div class="tbl" style="flex:1">
+<table>
+<tr><th>Truth \ NB</th><th>person</th><th>car</th><th>other</th><th>unable</th></tr>
+<tr><td>person</td><td>1,780</td><td>57</td><td>6</td><td>776</td></tr>
+<tr><td>car</td><td>500</td><td>5,401</td><td>52</td><td>4,612</td></tr>
+<tr><td>other</td><td>607</td><td>992</td><td>36</td><td>2,497</td></tr>
+</table>
+<div class="cap"><b>Table 3.</b> Gaussian NB confusion matrix at &tau; = 0.70, natural mix (every crop counted).</div>
+</div>
+</div>
+
+<div class="row">
+<figure><img src="../fig_risk_coverage.png" style="width:100%">
+<div class="cap"><b>Figure 1.</b> Accuracy when answered vs coverage as the threshold rises (dot = 0.70).
+The discretized model dominates at every coverage. The Gaussian curves dip at very low coverage: their most confident
+answers are <i>less</i> accurate than moderately confident ones.</div></figure>
+<figure><img src="../fig_calibration.png" style="width:100%">
+<div class="cap"><b>Figure 2.</b> Reliability diagram. Points below the diagonal are over-confident: e.g. crops where the
+checkpoint model claims 96% are right only 86% of the time.</div></figure>
+</div>
+
+<p><b>Threshold sweep and learning curve (design metrics).</b> On a fixed 80/20 image split, raising &tau; from 0.50 to
+0.95 raises Gaussian accuracy-when-answered from 69.5% to 91.9% while refusals grow from 12.4% to 88.6%, a monotone
+trade-off (<code>chart_threshold_sweep.png</code>). Training on 5%, 10%, 25%, 50% and 100% of the training images
+(10 random draws each) gives forced accuracy 63.0%, 65.7%, 65.6%, 66.8% and 67.5% (<code>chart_learning_curve.png</code>).</p>
+
+<div class="tbl">
+<table>
+<tr><th>Target accuracy when answered</th><th>75%</th><th>80%</th><th>85%</th><th>90%</th></tr>
+<tr><td>Gaussian, checkpoint: held-out sel. acc. / coverage</td><td>75.0% / 61.4%</td><td>80.2% / 41.9%</td><td>84.7% / 24.8%</td><td>not reachable</td></tr>
+<tr><td>Gaussian, improved features</td><td>74.9% / 66.6%</td><td>80.0% / 48.0%</td><td>87.4% / 19.1%</td><td>not reachable</td></tr>
+<tr class="best"><td>Discretized, 10 bins</td><td>74.9% / 84.0%</td><td>79.8% / 66.4%</td><td>85.0% / 46.5%</td><td>90.0% / 23.7%</td></tr>
+</table>
+<div class="cap"><b>Table 4.</b> Threshold chosen by inner CV on training images only, then measured on the held-out fold
+(mean of 5 outer folds). "Not reachable" means the training data contains no threshold that meets the target.</div>
+</div>
+<p><b>Speed.</b> One classification takes 16&ndash;26 &micro;s in pure Python (about 40,000 boxes per second on one core), so
+classification cost is negligible next to the detector.</p>
+
+<h2>5. Analysis</h2>
+<h3>5.1 Did the results support the original expectations?</h3>
+<ul>
+<li><b>"Naive Bayes will beat the tall-and-narrow rule": partly.</b> The Gaussian model only <i>ties</i> the rule on
+forced accuracy in the natural mix (<i>p</i> = 0.46) and loses to the tuned rule (<i>p</i> = 0.002). The rule is strong
+there because 61% of crops are cars and wide boxes are usually cars. NB wins clearly where the rule is weak: in the balanced mix
+(61.0% vs 56.0%), on macro-F1 (54.2% vs 47.3%, because the rule can never say "other"), and once it is allowed to refuse
+(76.5% accuracy when answering). The discretized model beats every baseline on every metric.</li>
+<li><b>"Accuracy improves with more training data": not supported beyond about 10%.</b> Accuracy goes from 63.0% (681
+crops) to 67.5% (14,083 crops) and is flat after roughly 1,400 crops. A Gaussian NB has only 39 parameters (3 priors plus a mean and
+variance for each of 6 features &times; 3 classes), so these estimates converge quickly. The remaining error is
+<i>bias</i> from wrong assumptions, not <i>variance</i> from too little data. The evidence agrees: changing the model
+(discretizing) gained 3.8 points, while adding 20&times; more data gained 4.5.</li>
+<li><b>"Raising the threshold trades refusals for accuracy": supported</b> (Figure 1, sweep). Table 4 shows the
+threshold can be <i>set from training data</i> to hit 75&ndash;85% accuracy-when-answered on unseen images, within one
+fold SD. With Gaussian likelihoods a 90% target is not reachable; the discretized model reaches 90.0% while still answering 23.7% of crops.</li>
+<li><b>Posteriors as confidence: weaker than expected.</b> The model is over-confident at the top (Figure 2). Of its 5,794
+forced errors, 282 have a posterior &ge; 0.95, so no threshold can catch them. The cause is the naive assumption itself:
+blue = 1 &minus; red &minus; green and aspect = <i>w</i>/<i>h</i>, so the same evidence is multiplied in two or three times.
+Removing the redundant features and log-transforming the skewed sizes (<code>fig_gaussian_fit.png</code>) cut ECE from 0.060 to
+0.043 and the share of &ge;99% claims from 4.0% to 1.5% with no loss of accuracy (McNemar <i>p</i> = 0.40). This
+matches the classic result that Naive Bayes can classify well even when its probabilities are poor [2].</li>
+</ul>
+
+<h3>5.2 Failure cases</h3>
+<figure><img src="../fig_failures.png" style="width:88%">
+<div class="cap"><b>Figure 3.</b> The most confident mistakes (posterior &asymp; 1.000).</div></figure>
+<ul>
+<li><b>"Other" is the hardest class (recall 13.8%).</b> It mixes trucks, buses, motorbikes, bicycles and tricycles.
+Seen from above, trucks (6.2% correct) and buses (5.8%) look like big cars, and motorbikes (15.5%) look like small cars or people.
+A single bell curve per feature cannot represent such a multi-peaked class. Binning can, which is why the
+discretized model raises "other" F1 from 21.0% to 40.0%.</li>
+<li><b>Red cars seen lengthwise are called "person" with P = 1.000.</b> A narrow box and a reddish color are each
+person-like evidence, and the independence assumption multiplies them as if they were unrelated.</li>
+<li><b>Size depends on altitude.</b> A pedestrian close to the camera (82&times;236 px) is called "car" because people
+are usually small. Accuracy is 61.5% for boxes 20&ndash;29 px but 82.3% for 50 px and larger, and 81% of VisDrone people are smaller
+than 20 px and were excluded.</li>
+<li><b>Label noise.</b> One "pedestrian" error is actually a white van, an annotation mistake in the ground truth.</li>
+</ul>
+
+<h2>6. Limitations and tactical implications</h2>
+<ul>
+<li><b>Use it as triage, not targeting.</b> At 70&ndash;80% accuracy, with confident mistakes that the threshold cannot
+filter, the agent should label and prioritize boxes for an operator, never select a target on its own. For a
+person-tracking mission, a "person" label from the Gaussian model is wrong 38% of the time at &tau; = 0.70, mostly on cars
+and vehicles in the "other" class.</li>
+<li><b>Tunable risk.</b> The commander can choose a target accuracy (e.g., 80%), and the threshold chosen on training data
+holds on new images. The cost is coverage: with the discretized model an 80% target answers 66% of boxes and sends the rest (34%) to a human; a 90% target answers 24%.</li>
+<li><b>Recommended configuration:</b> discretized NB with the threshold chosen by nested CV. It has the best accuracy,
+macro-F1, "other" recall and coverage at any accuracy target.</li>
+<li><b>Transfer risk.</b> Size features were learned in VisDrone pixels at VisDrone altitudes. The drone's camera
+(640&times;480) and altitude will shift them, so the model should be retrained, or sizes normalized by altitude, before use.</li>
+<li><b>Data limits.</b> Only the validation split (548 images) was used, to stay under a 300 MB download. Small and heavily
+truncated boxes were excluded, and the "other" class is heterogeneous.</li>
+<li><b>Future work.</b> Altitude-normalized sizes; splitting "other" into vehicle sub-classes; per-class Gaussian
+mixtures; adding the live detector's confidence score once the agent is running on detector output; and post-hoc
+calibration of the posteriors.</li>
+</ul>
+
+<h2>7. Reproducibility</h2>
+<p class="small">Python 3.10+ only. <code>python final-project.py</code> (30-example demo),
+<code>python visdrone_nb.py</code> (checkpoint analyses), <code>python final_experiments.py</code> (all results in this report,
+about 3 min, written to <code>final_results.txt</code>/<code>.json</code>), and
+<code>python -m unittest discover -s tests -v</code> (23 tests, including hand-computed posteriors for both models,
+metric and McNemar checks, and no-leak checks). The extracted features are included as <code>visdrone_features.csv</code>, so no
+download is needed. Rebuilding them from images is described in the README. Random seed 471 throughout.
+<i>AI assistance:</i> code and report drafting were done with Claude Code under my direction; I specified the design,
+experiments and analysis and reviewed all results.</p>
+
+<ol class="refs">
+<li>P. Zhu et al., "Detection and Tracking Meet Drones Challenge," <i>IEEE TPAMI</i>, 44(11), 2021 (VisDrone).</li>
+<li>P. Domingos and M. Pazzani, "On the Optimality of the Simple Bayesian Classifier under Zero-One Loss," <i>Machine Learning</i>, 29, 1997.</li>
+<li>J. Dougherty, R. Kohavi and M. Sahami, "Supervised and Unsupervised Discretization of Continuous Features," <i>ICML</i>, 1995.</li>
+<li>T. Dietterich, "Approximate Statistical Tests for Comparing Supervised Classification Learning Algorithms," <i>Neural Computation</i>, 10(7), 1998.</li>
+<li>C. Guo, G. Pleiss, Y. Sun and K. Weinberger, "On Calibration of Modern Neural Networks," <i>ICML</i>, 2017 (ECE).</li>
+<li>S. Russell and P. Norvig, <i>Artificial Intelligence: A Modern Approach</i>, 4th ed., Pearson, 2020 (Naive Bayes).</li>
+</ol>
+</body>
+</html>

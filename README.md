@@ -10,10 +10,13 @@ features: the red, green and blue share of its color, box width, box height, and
 aspect ratio (width ÷ height). It is compared against a simple baseline rule:
 **"tall and narrow means person."**
 
-> **Checkpoint status ("Ugly but Functional"):** the core algorithm, a working
-> command-line demo, real-data evaluation and automated correctness tests are
-> complete. See [PROGRESS.md](PROGRESS.md) for completed work, remaining work and
-> contributions.
+> **Final submission (tag `final`):** the final report is
+> [report/final_report.pdf](report/final_report.pdf). The final experiments
+> (Gaussian vs discretized Naive Bayes, per-class precision/recall/F1, significance
+> tests, calibration, feature ablation, threshold chosen on training data only, and
+> failure analysis) are in [final_experiments.py](final_experiments.py), with output
+> in [final_results.txt](final_results.txt). The checkpoint version is tag
+> `checkpoint1`; see [PROGRESS.md](PROGRESS.md).
 
 ---
 
@@ -51,9 +54,10 @@ python -m pip install -r requirements.txt
 | `python final-project.py` | Demo on 30 hand-made examples: posteriors, threshold, accuracy, confusion matrix, rule comparison | nothing |
 | `python visdrone_nb.py` | Trains and tests on **17,316 real drone crops**, split by image. Prints accuracy and confusion matrices for the natural and balanced class mixes, RGB vs HSV color features, a threshold sweep, a learning curve and 5-fold cross-validation (~35 s). Saves 3 charts. | nothing (matplotlib for charts) |
 | `python visdrone_nb.py --only results` | Just the main train/test report (choose from `results sweep curve cv`) | nothing |
+| `python final_experiments.py` | **All final-report results**: Gaussian vs discretized NB, precision/recall/F1, McNemar tests, calibration, feature ablation, nested threshold selection, failure analysis, speed. Writes `final_results.txt`/`.json` and `fig_*.png` (~3 min) | nothing (matplotlib for figures; Pillow + images for the failure montage) |
 | `python export_nb_model.py` | Trains on all crops and saves priors, means and variances to `nb_model.json` | nothing |
 | `python visdrone_features.py --data-dir PATH` | Rebuilds `visdrone_features.csv` from VisDrone images | Pillow + data |
-| `python -m unittest discover -s tests -v` | 13 correctness tests (2 skip themselves without Pillow) | nothing |
+| `python -m unittest discover -s tests -v` | 23 correctness tests (2 skip themselves without Pillow) | nothing |
 
 ### Rebuilding the CSV from images (optional)
 1. Download **VisDrone2019-DET-val** (81.6 MB). Either use the
@@ -102,8 +106,9 @@ For each class it stores three things:
 
 ## Correctness verification
 
-`tests/test_naive_bayes.py` contains 13 tests. Each docstring states the expected
-result and why. The key ones:
+`tests/test_naive_bayes.py` (13 tests) and `tests/test_final_experiments.py`
+(10 tests) check the code against values worked out by hand. Each docstring states the
+expected result and why. The key ones:
 
 | # | Test | Expected result | Why it shows correctness |
 |---|---|---|---|
@@ -116,10 +121,34 @@ result and why. The key ones:
 | 7 | `test_documented_results` | Demo: Naive Bayes 7/9, rule 6/9; red car → "other", sign post → "unable" | The demo output is reproducible |
 | 8 | `test_split_by_image_never_leaks` (+ the real CSV) | No image appears in both train and test | The real-data evaluation is honest |
 | 9 | `test_solid_red_image`, `test_gray_image_goes_to_gray_bin` | Pure red gives red share 1.0; gray gives 1/3 each and the HSV gray bin | Feature extraction is correct |
+| 10 | `test_laplace_smoothed_posterior` | Discretized NB posteriors are exactly 0.6 / 0.2 / 0.2 | Binning, Laplace smoothing and Bayes' rule match hand math |
+| 11 | `test_unable_to_identify_is_handled_explicitly` | Coverage 3/4, accuracy when answered 2/3, overall 2/4, per-class precision and recall | The metrics treat "unable to identify" correctly |
+| 12 | `test_calibration_perfect_and_overconfident`, `test_mcnemar_by_hand` | ECE 0 and 1 in the two extreme cases; McNemar chi2 = 8.1, p = 0.00443 | Calibration and significance math are correct |
+| 13 | `test_pick_threshold_is_smallest_meeting_target`, `test_folds_split_by_image_and_cover_every_crop_once` | The smallest threshold that meets the target is chosen; every crop is tested exactly once | Threshold selection and cross-validation are correct |
 
-Expected output: `Ran 13 tests ... OK` (or `OK (skipped=2)` without Pillow).
+Expected output: `Ran 23 tests ... OK` (or `OK (skipped=2)` without Pillow).
 
-## Results so far
+## Final results
+
+5-fold cross-validation split by image, 17,316 crops (full output in
+[final_results.txt](final_results.txt)):
+
+| Model (natural class mix) | Forced accuracy | Macro-F1 | Accuracy when answered at 0.70 (coverage) | Balanced forced accuracy |
+|---|---|---|---|---|
+| Tall-and-narrow rule | 66.8% | 47.3% | n/a | 56.0% |
+| Rule, cutoff tuned on training | 67.5% | 47.6% | n/a | 57.1% |
+| Gaussian NB (checkpoint) | 66.5% | 54.2% | 76.5% (54.5%) | 61.0% |
+| **Discretized NB, 10 bins** | **70.3%** | **62.7%** | **79.5% (67.8%)** | **66.1%** |
+
+The discretized model is significantly better than every baseline (McNemar
+p < 1e-15). See the [final report](report/final_report.pdf) for the analysis,
+failure cases and limitations.
+
+Figures: [fig_risk_coverage.png](fig_risk_coverage.png),
+[fig_calibration.png](fig_calibration.png), [fig_ablation.png](fig_ablation.png),
+[fig_gaussian_fit.png](fig_gaussian_fit.png), [fig_failures.png](fig_failures.png).
+
+## Checkpoint results
 
 **Hand-made demo** (30 examples; 21 train / 9 test):
 
@@ -129,7 +158,7 @@ Expected output: `Ran 13 tests ... OK` (or `OK (skipped=2)` without Pillow).
 | Naive Bayes, on the 8 it answered | 7/8 = 87.5% |
 | Tall-and-narrow rule | 6/9 = 66.7% |
 
-**Real VisDrone crops** (17,316 crops from 548 images; 5-fold cross-validation by
+**Real VisDrone crops** (17,316 crops from 546 images; 5-fold cross-validation by
 image; full output in [visdrone_results.txt](visdrone_results.txt)):
 
 | Natural class mix | Accuracy |
@@ -160,8 +189,12 @@ image; full output in [visdrone_results.txt](visdrone_results.txt)):
 | `visdrone_features.py` | Crops VisDrone boxes and computes RGB and HSV color features, width, height and aspect ratio. Writes the CSV |
 | `visdrone_features.csv` | The 17,316 extracted crops (derived features only, no images) |
 | `visdrone_nb.py` | Real-data evaluation, threshold sweep, learning curve and cross-validation, plus charts |
+| `final_experiments.py` | Final experiments, including `DiscreteNaiveBayes` (the binned version) |
+| `final_results.txt`, `final_results.json`, `fig_*.png` | Final outputs and figures |
+| `report/final_report.pdf` (`.html` source) | Final technical report |
+| `STUDY_GUIDE.md` | Questions and answers for the oral defense |
 | `export_nb_model.py`, `nb_model.json` | Trained model saved as JSON for the drone integration |
-| `tests/test_naive_bayes.py` | Correctness tests |
+| `tests/` | Correctness tests (23) |
 | `demo_output.txt`, `visdrone_results.txt`, `chart_*.png` | Saved outputs |
 | `PROGRESS.md` | Checkpoint progress summary |
 
