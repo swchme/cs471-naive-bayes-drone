@@ -71,6 +71,29 @@ python -m pip install -r requirements.txt
 
 ---
 
+## Live classroom demo
+
+`make_demo.py` builds **`demo/nb_demo.html`**, a single self-contained page that
+opens by double-click (no internet, no Python). It shows 6 real VisDrone photos with
+every box colored by its Naive Bayes label, and includes:
+- a live **threshold slider**;
+- a **Gaussian / binned model switch**;
+- **click a box** to see its posteriors and a per-feature evidence table
+  (the "naive" sum of log-probabilities);
+- a **"build an object"** panel with sliders for color and box size.
+
+The models in the page are trained on every image **except** the 6 demo photos, so
+the page shows held-out behavior. The page checks itself against the Python
+posteriors (badge at the top), and `tests/test_demo.py` runs the page's
+JavaScript in Node.js to confirm it matches Python.
+
+```bash
+python make_demo.py --data-dir path/to/VisDrone2019-DET-val   # needs Pillow + images
+```
+
+The generated HTML embeds the photos, so it isn't committed. Rebuild it with the
+command above. Optional start state: `nb_demo.html#photo=4&box=15&model=discrete&thr=0.8`.
+
 ## How the algorithm works
 
 For a box with features **x** = (x₁ … x₆), Bayes' rule gives

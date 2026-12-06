@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naive Bayes Drone Demo</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --panel: #ffffff; --ink: #141413; --ink2: #5b5a56; --line: #dedcd6;
+    --person: #e8590c; --car: #1c6dd0; --other: #1a9a6c; --unable: #8d8b85;
+    --right: #1a9a6c; --wrong: #d62f2f; --accent: #141413;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 14px 20px 6px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--ink2); }
+  .badge { font-size: 12.5px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+  .badge.ok { border-color: var(--right); color: var(--right); }
+  .badge.bad { border-color: var(--wrong); color: var(--wrong); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; padding: 8px 20px 14px; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; padding: 6px 12px; font: inherit; cursor: pointer; color: var(--ink2); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  .lbl { font-size: 13px; color: var(--ink2); margin-right: 6px; }
+  input[type=range] { width: 190px; vertical-align: middle; accent-color: var(--accent); }
+  .num { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.2em; display: inline-block; }
+  .stage { position: relative; width: 100%; line-height: 0; border-radius: 6px; overflow: hidden; background: #000; }
+  .stage img { width: 100%; height: auto; display: block; }
+  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .stage rect { fill: transparent; cursor: pointer; vector-effect: non-scaling-stroke; }
+  .stage rect:hover { fill: rgba(255,255,255,0.18); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+  .stat { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+  .stat .k { font-size: 12px; color: var(--ink2); }
+  .stat .v { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .stat .s { font-size: 12px; color: var(--ink2); }
+  .thumbs { display: flex; gap: 8px; margin-top: 10px; overflow-x: auto; padding-bottom: 4px; }
+  .thumbs button { border: 2px solid transparent; padding: 0; border-radius: 6px; overflow: hidden; cursor: pointer; flex: 0 0 auto; background: none; }
+  .thumbs button.on { border-color: var(--accent); }
+  .thumbs img { height: 62px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--ink2); margin-top: 8px; }
+  .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; }
+  canvas#crop { width: 100%; height: 170px; background: #111; border-radius: 6px; display: block; object-fit: contain; }
+  .verdict { font-size: 18px; font-weight: 650; margin: 8px 0 2px; }
+  .muted { color: var(--ink2); font-size: 13px; }
+  .bars { margin: 8px 0; }
+  .bar { display: grid; grid-template-columns: 58px 1fr 54px; align-items: center; gap: 8px; margin: 5px 0; font-size: 14px; }
+  .track { position: relative; height: 16px; background: #eeece7; border-radius: 4px; }
+  .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+  .tline { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; }
+  .pv { text-align: right; font-variant-numeric: tabular-nums; }
+  table.ev { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  table.ev th, table.ev td { padding: 3px 4px; text-align: right; border-bottom: 1px solid #eee; }
+  table.ev th:first-child, table.ev td:first-child { text-align: left; }
+  table.ev tr.sum td { font-weight: 700; border-top: 1.5px solid #999; }
+  .builder { margin: 0 20px 14px; }
+  .bgrid { display: grid; grid-template-columns: 300px 150px minmax(0, 1fr); gap: 18px; align-items: start; }
+  @media (max-width: 1000px) { .bgrid { grid-template-columns: 1fr; } }
+  .slider { display: grid; grid-template-columns: 92px 1fr 50px; align-items: center; gap: 6px; margin: 6px 0; font-size: 14px; }
+  .slider input { width: 100%; }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .presets button { font: inherit; font-size: 13px; padding: 4px 9px; border: 1px solid var(--line); background: var(--panel); border-radius: 6px; cursor: pointer; }
+  .presets button:hover { border-color: var(--ink2); }
+  .twocol { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 700px) { .twocol { grid-template-columns: 1fr; } }
+  footer { padding: 0 20px 18px; font-size: 12px; color: var(--ink2); }
+  kbd { font-family: inherit; font-size: 11.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Naive Bayes Drone Object Classifier</h1>
+  <span class="sub" id="trainnote"></span>
+  <span class="badge" id="selfcheck">checking&hellip;</span>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="toolbar">
+      <span><span class="lbl">Model</span><span class="seg" id="modelSeg">
+        <button data-v="gaussian" class="on">Gaussian</button><button data-v="discrete">Binned (10 bins)</button></span></span>
+      <span><span class="lbl">Confidence threshold</span>
+        <input type="range" id="thr" min="0.34" max="0.99" step="0.01"><span class="num" id="thrv"></span></span>
+      <span><span class="lbl">Color boxes by</span><span class="seg" id="colorSeg">
+        <button data-v="pred" class="on">Prediction</button><button data-v="correct">Right / wrong</button></span></span>
+    </div>
+    <div class="stage" id="stage"><img id="photo" alt="drone photo"><svg id="overlay"></svg></div>
+    <div class="legend" id="legend"></div>
+    <div class="stats" id="stats"></div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="muted" style="margin-top:6px">Click a box to inspect it. <kbd>&larr;</kbd> <kbd>&rarr;</kbd> switch photos,
+      <kbd>G</kbd>/<kbd>B</kbd> switch model.</div>
+  </section>
+
+  <aside class="panel" id="inspector">
+    <h2>Selected box</h2>
+    <canvas id="crop" width="340" height="170"></canvas>
+    <div class="verdict" id="verdict">Click a box in the photo</div>
+    <div class="muted" id="truth"></div>
+    <div class="bars" id="bars"></div>
+    <div class="muted" style="margin:10px 0 4px">Evidence: log-probability each feature gives each class
+      (0 = the best class for that feature). The <b>naive</b> assumption: just add the rows.</div>
+    <table class="ev" id="evidence"></table>
+  </aside>
+</main>
+
+<section class="panel builder">
+  <h2>Build an object</h2>
+  <div class="bgrid">
+    <div>
+      <div class="slider"><span>red share</span><input type="range" id="bR" min="0.20" max="0.55" step="0.005"><span class="num" id="bRv"></span></div>
+      <div class="slider"><span>green share</span><input type="range" id="bG" min="0.20" max="0.50" step="0.005"><span class="num" id="bGv"></span></div>
+      <div class="slider"><span>blue share</span><span class="muted">= 1 &minus; red &minus; green</span><span class="num" id="bBv"></span></div>
+      <div class="slider"><span>width (px)</span><input type="range" id="bW" min="20" max="260" step="1"><span class="num" id="bWv"></span></div>
+      <div class="slider"><span>height (px)</span><input type="range" id="bH" min="20" max="260" step="1"><span class="num" id="bHv"></span></div>
+      <div class="slider"><span>aspect w/h</span><span class="muted">computed</span><span class="num" id="bAv"></span></div>
+      <div class="presets" id="presets"></div>
+    </div>
+    <div style="text-align:center">
+      <svg id="preview" viewBox="0 0 140 140" width="140" height="140" style="background:#eeece7;border-radius:8px"></svg>
+      <div class="muted">box shape and average color</div>
+    </div>
+    <div class="twocol">
+      <div><b>Gaussian</b><div class="verdict" id="bVerdictG"></div><div class="bars" id="bBarsG"></div></div>
+      <div><b>Binned (10 bins)</b><div class="verdict" id="bVerdictD"></div><div class="bars" id="bBarsD"></div></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Photos: VisDrone2019-DET validation set (P. Zhu et al., IEEE TPAMI 2021), used for academic demonstration.
+  Boxes are the dataset's ground-truth boxes (&ge; 20 px per side); Naive Bayes only labels them.
+  Same model and math as <code>final-project.py</code> / <code>final_experiments.py</code>.
+</footer>
+
+<script id="nb-data" type="application/json">__NB_DATA__</script>
+
+<script id="nb-core">
+// ---- Naive Bayes math (identical to the Python code; no DOM here) ----
+function normalize(logs) {
+  const m = Math.max(...logs);
+  const e = logs.map(v => Math.exp(v - m));
+  let t = 0; for (const v of e) t += v;
+  return e.map(v => v / t);
+}
+// Per-class evidence: { prior: log P(c), terms: [log P(x_j | c)] }
+function gaussianEvidence(model, x) {
+  return model.priors.map((p, c) => ({
+    prior: Math.log(p),
+    terms: x.map((xj, j) => {
+      const mu = model.means[c][j], v = model.vars[c][j];
+      return -0.5 * Math.log(2 * Math.PI * v) - (xj - mu) ** 2 / (2 * v);
+    }),
+  }));
+}
+function binIndex(cuts, x) {        // = Python bisect.bisect_right
+  let i = 0; while (i < cuts.length && cuts[i] <= x) i++; return i;
+}
+function discreteEvidence(model, x) {
+  return model.priors.map((p, c) => ({
+    prior: Math.log(p),
+    terms: x.map((xj, j) => model.log_probs[c][j][binIndex(model.cuts[j], xj)]),
+  }));
+}
+function posteriorsFromEvidence(ev) {
+  return normalize(ev.map(e => { let s = e.prior; for (const t of e.terms) s += t; return s; }));
+}
+function posteriors(kind, model, x) {
+  return posteriorsFromEvidence(kind === "gaussian" ? gaussianEvidence(model, x) : discreteEvidence(model, x));
+}
+</script>
+
+<script>
+const D = JSON.parse(document.getElementById("nb-data").textContent);
+const C = D.classes, FEAT = D.features;
+const COLORS = { person: "var(--person)", car: "var(--car)", other: "var(--other)", unable: "var(--unable)" };
+const NAMES = { gaussian: "Gaussian", discrete: "Binned" };
+const state = { kind: "gaussian", thr: D.threshold, colorBy: "pred", photo: 0, sel: null };
+const $ = id => document.getElementById(id);
+const pct = v => (100 * v).toFixed(1) + "%";
+
+// Precompute both models' posteriors for every box, and self-check vs Python.
+let maxDiff = 0, nChecked = 0;
+for (const ph of D.photos) for (const b of ph.boxes) {
+  b.post = {};
+  for (const k of ["gaussian", "discrete"]) {
+    b.post[k] = posteriors(k, D[k], b.x);
+    b.post[k].forEach((v, i) => { maxDiff = Math.max(maxDiff, Math.abs(v - b.py[k][i])); });
+    nChecked++;
+  }
+}
+const sc = $("selfcheck");
+sc.textContent = maxDiff < 1e-9 ? `JavaScript matches Python on ${nChecked} posteriors (max diff ${maxDiff.toExponential(1)})`
+                                : `MISMATCH with Python: max diff ${maxDiff}`;
+sc.className = "badge " + (maxDiff < 1e-9 ? "ok" : "bad");
+const nDemo = D.photos.reduce((a, p) => a + p.boxes.length, 0);
+$("trainnote").textContent = `Trained on ${D.training.crops.toLocaleString()} crops from ${D.training.images} other images. ` +
+  `These ${D.photos.length} photos (${nDemo} boxes) were never seen in training.`;
+
+function decide(post, thr) {
+  let best = 0; for (let i = 1; i < post.length; i++) if (post[i] > post[best]) best = i;
+  return { best: C[best], p: post[best], label: post[best] >= thr ? C[best] : "unable" };
+}
+const rule = b => (b.width / b.height < D.rule_cutoff ? "person" : "car");
+
+function metrics(boxes) {
+  let ans = 0, right = 0, forced = 0, ruleRight = 0;
+  for (const b of boxes) {
+    const d = decide(b.post[state.kind], state.thr);
+    if (d.label !== "unable") { ans++; if (d.label === b.label) right++; }
+    if (d.best === b.label) forced++;
+    if (rule(b) === b.label) ruleRight++;
+  }
+  const n = boxes.length;
+  return { n, cov: ans / n, sel: ans ? right / ans : NaN, overall: right / n, forced: forced / n, rule: ruleRight / n, ans, right };
+}
+
+function renderStats() {
+  const ph = D.photos[state.photo];
+  const m = metrics(ph.boxes), all = metrics(D.photos.flatMap(p => p.boxes));
+  const card = (k, v, s) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  $("stats").innerHTML =
+    card("Answered (coverage)", pct(m.cov), `${m.ans} of ${m.n} boxes &middot; all photos ${pct(all.cov)}`) +
+    card("Accuracy when answered", isNaN(m.sel) ? "&ndash;" : pct(m.sel), `${m.right} right &middot; all photos ${isNaN(all.sel) ? "–" : pct(all.sel)}`) +
+    card("Forced accuracy (never refuses)", pct(m.forced), `all photos ${pct(all.forced)}`) +
+    card("Tall-and-narrow rule", pct(m.rule), `all photos ${pct(all.rule)}`);
+}
+
+function renderLegend() {
+  $("legend").innerHTML = state.colorBy === "pred"
+    ? C.map(c => `<span><span class="sw" style="background:${COLORS[c]}"></span>${c}</span>`).join("") +
+      `<span><span class="sw" style="background:#5b5a56;border:2px dashed #fff;outline:1px solid #5b5a56"></span>unable to identify (white dashed)</span>`
+    : `<span><span class="sw" style="background:var(--right)"></span>right</span>` +
+      `<span><span class="sw" style="background:var(--wrong)"></span>wrong</span>` +
+      `<span><span class="sw" style="background:#5b5a56;border:2px dashed #fff;outline:1px solid #5b5a56"></span>unable to identify (white dashed)</span>`;
+}
+
+function renderPhoto() {
+  const ph = D.photos[state.photo];
+  const img = $("photo");
+  if (img.dataset.name !== ph.name) { img.src = ph.src; img.dataset.name = ph.name; }
+  const svg = $("overlay");
+  svg.setAttribute("viewBox", `0 0 ${ph.width} ${ph.height}`);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.innerHTML = ph.boxes.map((b, i) => {
+    const d = decide(b.post[state.kind], state.thr);
+    let color = d.label === "unable" ? "#ffffff"
+      : state.colorBy === "pred" ? COLORS[d.label] : (d.label === b.label ? "var(--right)" : "var(--wrong)");
+    const sel = state.sel === i;
+    const dash = d.label === "unable" ? 'stroke-dasharray="5 4"' : "";
+    return `<rect data-i="${i}" x="${b.left}" y="${b.top}" width="${b.width}" height="${b.height}"
+      style="stroke:${sel ? "#ffd400" : color}" stroke-width="${sel ? 4 : 2.5}" ${dash}>
+      <title>${b.category} → ${d.label === "unable" ? "unable to identify" : d.label} (P=${d.p.toFixed(3)})</title></rect>`;
+  }).join("");
+  document.querySelectorAll("#thumbs button").forEach((t, i) => t.classList.toggle("on", i === state.photo));
+}
+
+function barsHTML(post, thr) {
+  const d = decide(post, thr);
+  return C.map((c, i) => `<div class="bar"><span>${c}</span><div class="track">
+    <div class="fill" style="width:${100 * post[i]}%;background:${COLORS[c]};opacity:${c === d.best ? 1 : .55}"></div>
+    <div class="tline" style="left:calc(${100 * thr}% - 1px)" title="threshold"></div></div>
+    <span class="pv">${post[i].toFixed(3)}</span></div>`).join("");
+}
+function verdictText(post, thr) {
+  const d = decide(post, thr);
+  return d.label === "unable" ? `<span style="color:var(--unable)">unable to identify</span> <span class="muted">(best: ${d.best}, ${d.p.toFixed(2)} &lt; ${thr.toFixed(2)})</span>`
+    : `<span style="color:${COLORS[d.label]}">${d.label}</span> <span class="muted">(${d.p.toFixed(3)})</span>`;
+}
+
+function renderInspector() {
+  const ph = D.photos[state.photo];
+  const cv = $("crop"), ctx = cv.getContext("2d");
+  ctx.fillStyle = "#111"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (state.sel === null) {
+    $("verdict").textContent = "Click a box in the photo"; $("truth").textContent = "";
+    $("bars").innerHTML = ""; $("evidence").innerHTML = ""; return;
+  }
+  const b = ph.boxes[state.sel], img = $("photo");
+  const k = img.naturalWidth / ph.width, pad = Math.max(b.width, b.height) * 0.35;
+  const sx = Math.max(0, b.left - pad), sy = Math.max(0, b.top - pad);
+  const sw = Math.min(ph.width - sx, b.width + 2 * pad), sh = Math.min(ph.height - sy, b.height + 2 * pad);
+  const s = Math.min(cv.width / sw, cv.height / sh), dw = sw * s, dh = sh * s, dx = (cv.width - dw) / 2, dy = (cv.height - dh) / 2;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(img, sx * k, sy * k, sw * k, sh * k, dx, dy, dw, dh);
+  ctx.strokeStyle = "#ffd400"; ctx.lineWidth = 2;
+  ctx.strokeRect(dx + (b.left - sx) * s, dy + (b.top - sy) * s, b.width * s, b.height * s);
+
+  const post = b.post[state.kind], d = decide(post, state.thr);
+  $("verdict").innerHTML = `${NAMES[state.kind]} says: ` + verdictText(post, state.thr);
+  const ok = d.label === "unable" ? "refused (counts as a miss)" : d.label === b.label ? "✓ right" : "✗ wrong";
+  $("truth").innerHTML = `Truth: <b>${b.label}</b> (VisDrone “${b.category}”), ${b.width}×${b.height} px &middot; ${ok}` +
+    ` &middot; rule says ${rule(b)}`;
+  $("bars").innerHTML = barsHTML(post, state.thr);
+
+  const ev = state.kind === "gaussian" ? gaussianEvidence(D.gaussian, b.x) : discreteEvidence(D.discrete, b.x);
+  const row = (name, vals, val, cls = "") => {
+    const best = Math.max(...vals);
+    return `<tr class="${cls}"><td>${name}</td><td>${val}</td>` + vals.map((v, i) => {
+      const r = v - best, a = Math.min(1, -r / 8);
+      return `<td style="background:${r === 0 ? "color-mix(in srgb, " + COLORS[C[i]] + " 22%, white)" : "rgba(214,47,47," + (0.05 + 0.25 * a) + ")"}">${r === 0 ? "best" : r > -0.05 ? "≈0" : r.toFixed(1)}</td>`;
+    }).join("") + "</tr>";
+  };
+  const fmt = (j, v) => j < 3 ? v.toFixed(3) : j < 5 ? v.toFixed(0) : v.toFixed(2);
+  let html = `<tr><th>feature</th><th>value</th>${C.map(c => `<th>${c}</th>`).join("")}</tr>`;
+  html += row("prior", ev.map(e => e.prior), "");
+  FEAT.forEach((f, j) => { html += row(f, ev.map(e => e.terms[j]), fmt(j, b.x[j])); });
+  html += row("sum", ev.map(e => e.prior + e.terms.reduce((a, t) => a + t, 0)), "", "sum");
+  $("evidence").innerHTML = html;
+}
+
+function renderAll() { renderPhoto(); renderStats(); renderLegend(); renderInspector(); renderBuilder(); }
+
+// ---- controls ----
+$("thr").value = state.thr; $("thrv").textContent = state.thr.toFixed(2);
+$("thr").addEventListener("input", e => { state.thr = +e.target.value; $("thrv").textContent = state.thr.toFixed(2); renderAll(); });
+function seg(id, key) {
+  $(id).addEventListener("click", e => {
+    const v = e.target.dataset.v; if (!v) return;
+    state[key] = v; $(id).querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); renderAll();
+  });
+}
+seg("modelSeg", "kind"); seg("colorSeg", "colorBy");
+function setKind(v) { state.kind = v; $("modelSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === v)); renderAll(); }
+$("overlay").addEventListener("click", e => {
+  const i = e.target.dataset && e.target.dataset.i;
+  if (i !== undefined) { state.sel = +i; renderPhoto(); renderInspector(); }
+});
+$("photo").addEventListener("load", () => renderInspector());
+$("thumbs").innerHTML = D.photos.map((p, i) => `<button data-i="${i}" title="${p.name}"><img src="${p.src}" alt=""></button>`).join("");
+$("thumbs").addEventListener("click", e => {
+  const btn = e.target.closest("button"); if (!btn) return; showPhoto(+btn.dataset.i);
+});
+function showPhoto(i) { state.photo = (i + D.photos.length) % D.photos.length; state.sel = null; renderAll(); }
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight") showPhoto(state.photo + 1);
+  if (e.key === "ArrowLeft") showPhoto(state.photo - 1);
+  if (e.key === "g" || e.key === "G") setKind("gaussian");
+  if (e.key === "b" || e.key === "B") setKind("discrete");
+});
+
+// ---- build an object ----
+const bState = { r: 0.33, g: 0.34, w: 40, h: 40 };
+function builderX() {
+  const blue = 1 - bState.r - bState.g;
+  return [bState.r, bState.g, blue, bState.w, bState.h, bState.w / bState.h];
+}
+function renderBuilder() {
+  const x = builderX();
+  $("bRv").textContent = x[0].toFixed(3); $("bGv").textContent = x[1].toFixed(3);
+  $("bBv").textContent = x[2].toFixed(3); $("bBv").style.color = x[2] < 0.15 ? "var(--wrong)" : "";
+  $("bWv").textContent = x[3]; $("bHv").textContent = x[4]; $("bAv").textContent = x[5].toFixed(2);
+  for (const [k, id] of [["gaussian", "G"], ["discrete", "D"]]) {
+    const post = posteriors(k, D[k], x);
+    $("bVerdict" + id).innerHTML = verdictText(post, state.thr);
+    $("bBars" + id).innerHTML = barsHTML(post, state.thr);
+  }
+  // Preview: box drawn to scale (260 px -> 120 units), filled with a color whose
+  // channel shares match the sliders.
+  const s = 120 / 260, w = Math.max(4, x[3] * s), h = Math.max(4, x[4] * s);
+  const m = Math.max(x[0], x[1], Math.max(0, x[2]));
+  const col = `rgb(${[x[0], x[1], Math.max(0, x[2])].map(v => Math.round(215 * v / m)).join(",")})`;
+  $("preview").innerHTML = `<rect x="${70 - w / 2}" y="${70 - h / 2}" width="${w}" height="${h}" fill="${col}" stroke="#141413" stroke-width="1"/>`;
+}
+for (const [id, key] of [["bR", "r"], ["bG", "g"], ["bW", "w"], ["bH", "h"]]) {
+  $(id).addEventListener("input", e => { bState[key] = +e.target.value; renderBuilder(); });
+}
+function setBuilder(r, g, w, h) {
+  Object.assign(bState, { r, g, w: Math.round(w), h: Math.round(h) });
+  $("bR").value = r; $("bG").value = g; $("bW").value = bState.w; $("bH").value = bState.h; renderBuilder();
+}
+const presets = C.map((c, i) => [`typical ${c}`, () => {
+  const mu = D.gaussian.means[i]; setBuilder(mu[0], mu[1], mu[3], mu[4]);
+}]);
+function findBox(pred) { for (const p of D.photos) for (const b of p.boxes) if (pred(b)) return b; return null; }
+const redCar = findBox(b => b.label === "car" && b.x[0] > 0.4 && b.width / b.height < 0.6 && decide(b.post.gaussian, 0).best === "person");
+if (redCar) presets.push(["red car, seen lengthwise (failure)", () => setBuilder(redCar.x[0], redCar.x[1], redCar.width, redCar.height)]);
+presets.push(["gray car, seen lengthwise", () => setBuilder(0.325, 0.335, redCar ? redCar.width : 27, redCar ? redCar.height : 58)]);
+$("presets").innerHTML = presets.map((p, i) => `<button data-i="${i}">${p[0]}</button>`).join("");
+$("presets").addEventListener("click", e => { const i = e.target.dataset.i; if (i !== undefined) presets[+i][1](); });
+setBuilder(bState.r, bState.g, bState.w, bState.h);
+
+// Optional start state from the URL, e.g. nb_demo.html#photo=3&box=5&model=discrete&thr=0.8
+for (const kv of location.hash.slice(1).split("&")) {
+  const [k, v] = kv.split("=");
+  if (k === "photo") state.photo = Math.min(D.photos.length - 1, Math.max(0, +v || 0));
+  if (k === "model" && (v === "gaussian" || v === "discrete")) setKind(v);
+  if (k === "thr" && +v >= 0.34 && +v <= 0.99) { state.thr = +v; $("thr").value = v; $("thrv").textContent = state.thr.toFixed(2); }
+}
+for (const kv of location.hash.slice(1).split("&")) {
+  const [k, v] = kv.split("=");
+  if (k === "box" && D.photos[state.photo].boxes[+v]) state.sel = +v;
+}
+$("modelSeg").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.v === state.kind));
+renderAll();
+</script>
+</body>
+</html>

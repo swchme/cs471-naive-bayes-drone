@@ -225,3 +225,6 @@ __marimo__/
 # Project data (download separately; see README)
 data/
 *.zip
+
+# Demo page embeds VisDrone photos; rebuild with make_demo.py
+demo/nb_demo.html
